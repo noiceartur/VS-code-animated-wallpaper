@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.12
+
+- Corrige o fundo que só aparecia depois de fechar e abrir o VS Code de novo após uma atualização. A recarga automática
+  acontecia, mas o VS Code instalado reaproveitava o CSS antigo do cache. Agora, a cada aplicação, o link do CSS no
+  `workbench.html` ganha um `?fp=<timestamp>` novo, o que obriga a janela a ler o CSS atualizado.
+- "Remover fundo" também troca esse endereço, para o fundo sumir já na recarga.
+- Se o `workbench.html` não for encontrado ou tiver outro formato, o CSS é aplicado mesmo assim e aparece um aviso.
+
 ## 0.0.11
 
 - Ícone de volta ao original da 0.0.7 (rosto com a mão, fundo preto).

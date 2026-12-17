@@ -4,7 +4,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { INI, FIM, PADRAO, mesclar, erroMetaPoses, linhaDoTempo, gerarBloco, temBloco, removerBloco } = require('../src/css');
+const { INI, FIM, PADRAO, mesclar, erroMetaPoses, linhaDoTempo, gerarBloco, temBloco, removerBloco, marcarVersaoCss } = require('../src/css');
 
 const IMAGENS = path.join(__dirname, '..', 'imagens');
 const lerJson = (n) => JSON.parse(fs.readFileSync(path.join(IMAGENS, n), 'utf8'));
@@ -82,6 +82,15 @@ teste('removerBloco devolve o CSS original', () => {
   assert.ok(!temBloco(original));
   assert.strictEqual(removerBloco(comBloco), original);
   assert.strictEqual(removerBloco(original + INI + '\nquebrado'), original);
+});
+
+teste('marcarVersaoCss troca, renova e tira o ?fp= do link do CSS', () => {
+  const html = '<link rel="stylesheet" href="../../../workbench/workbench.desktop.main.css">';
+  const a = marcarVersaoCss(html, 111);
+  assert.strictEqual(a, '<link rel="stylesheet" href="../../../workbench/workbench.desktop.main.css?fp=111">');
+  assert.strictEqual(marcarVersaoCss(a, 222), html.replace('.css"', '.css?fp=222"'));
+  assert.strictEqual(marcarVersaoCss(a, null), html);
+  assert.strictEqual(marcarVersaoCss('<link href="outro.css">', 1), null);
 });
 
 if (falhas) {

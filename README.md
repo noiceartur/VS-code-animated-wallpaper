@@ -120,6 +120,12 @@ it. If the CSS on disk is newer than the one the window loaded, it reloads the w
 is that the background shows up on the very first launch after an update, with a quick blink of the window. A per-window
 marker (`workspaceState`) prevents reload loops. This also works for several windows restored at the same time.
 
+A plain reload isn't enough on its own: installed VS Code builds don't send `Cache-Control: no-store` for their
+interface files, so *Reload Window* reuses the cached CSS. That's why, every time the CSS is written, the extension also
+changes the CSS link in `out/vs/code/electron-browser/workbench/workbench.html` to
+`workbench.desktop.main.css?fp=<timestamp>` (with a backup of the original HTML). A new address can't come from the
+cache, so the reload reads the new CSS.
+
 ## Commands
 
 | Command (Ctrl+Shift+P)                     | What it does                                                    |

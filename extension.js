@@ -4,9 +4,14 @@ const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { PADRAO, mesclar, erroMetaPoses, gerarBloco, removerBloco, temBloco } = require('./src/css');
+const { PADRAO, mesclar, erroMetaPoses, gerarBloco, removerBloco, temBloco, marcarVersaoCss } = require('./src/css');
 
 const CSS_DO_VSCODE = ['out', 'vs', 'workbench', 'workbench.desktop.main.css'];
+// workbench.html, que carrega o CSS (electron-browser nas versões novas, electron-sandbox nas antigas)
+const HTML_DO_VSCODE = [
+  ['out', 'vs', 'code', 'electron-browser', 'workbench', 'workbench.html'],
+  ['out', 'vs', 'code', 'electron-sandbox', 'workbench', 'workbench.html']
+];
 const MIME = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -22,6 +27,8 @@ let versaoExtensao = '0';
 
 const caminhoConfig = () => path.join(pastaDados, 'fundo.config.json');
 const caminhoCss = () => path.join(vscode.env.appRoot, ...CSS_DO_VSCODE);
+const caminhoHtml = () =>
+  HTML_DO_VSCODE.map((p) => path.join(vscode.env.appRoot, ...p)).find((p) => fs.existsSync(p)) || null;
 const absoluto = (caminho) => (path.isAbsolute(caminho) ? caminho : path.join(pastaDados, caminho));
 
 // Copia as imagens padrão para a pasta de dados.
@@ -129,6 +136,21 @@ function carregarPoses(caminho, avisos) {
   return { poses, meta };
 }
 
+// Troca o "?fp=" do link do CSS no workbench.html (backup do original uma vez por versão do VS Code).
+// Devolve um aviso (texto) se não der para fazer, ou null.
+function renovarEnderecoCss() {
+  const arquivoHtml = caminhoHtml();
+  const semEfeito = 'a mudança só aparece depois de fechar e abrir o VS Code.';
+  if (!arquivoHtml) return `Não encontrei o workbench.html do VS Code; ${semEfeito}`;
+  const html = fs.readFileSync(arquivoHtml, 'utf8');
+  const novoHtml = marcarVersaoCss(html, Date.now());
+  if (!novoHtml) return `O workbench.html desta versão do VS Code mudou de formato; ${semEfeito}`;
+  const backup = `${arquivoHtml}.fundo-backup-${vscode.version}`;
+  if (!fs.existsSync(backup)) fs.writeFileSync(backup, marcarVersaoCss(html, null), 'utf8');
+  fs.writeFileSync(arquivoHtml, novoHtml, 'utf8');
+  return null;
+}
+
 function aplicar() {
   const cfg = lerConfig();
   const arquivoCss = caminhoCss();
@@ -157,6 +179,10 @@ function aplicar() {
     const backup = `${arquivoCss}.fundo-backup-${vscode.version}`;
     if (!fs.existsSync(backup)) fs.writeFileSync(backup, limpo, 'utf8');
     fs.writeFileSync(arquivoCss, novo, 'utf8');
+    // Só depois do CSS gravado: endereço novo no workbench.html, para a recarga ler o CSS novo e não o do cache
+    // (vale também para "Remover fundo", senão a janela continuaria mostrando o fundo até fechar o VS Code).
+    const aviso = renovarEnderecoCss();
+    if (aviso) avisos.push(aviso);
     fs.writeFileSync(path.join(pastaDados, '.aplicado'), versaoExtensao, 'utf8');
   } catch (e) {
     if (e.code === 'EACCES' || e.code === 'EPERM') {

@@ -14,6 +14,10 @@ const CSS_ORIGINAL = '.monaco-workbench { color: white; }\n';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fundo-personagem-teste-'));
 const appRoot = path.join(tmp, 'vscode');
 const arquivoCss = path.join(appRoot, 'out', 'vs', 'workbench', 'workbench.desktop.main.css');
+const htmlEm = (pasta) => path.join(appRoot, 'out', 'vs', 'code', pasta, 'workbench', 'workbench.html');
+const arquivoHtml = htmlEm('electron-browser');
+const HTML_ORIGINAL =
+  '<html><head>\n\t\t<!-- Workbench CSS -->\n\t\t<link rel="stylesheet" href="../../../workbench/workbench.desktop.main.css">\n</head></html>\n';
 const pastaDados = path.join(tmp, 'dados');
 
 // --- VS Code simulado ---------------------------------------------------------------------
@@ -78,9 +82,15 @@ const envelhecerCss = (msAtras) => {
 };
 // "Atualizar o VS Code": o CSS volta ao original, gravado na instalação (antes de a janela abrir)
 const atualizarVsCode = () => {
+  fs.mkdirSync(path.dirname(arquivoCss), { recursive: true });
+  fs.mkdirSync(path.dirname(arquivoHtml), { recursive: true });
   fs.writeFileSync(arquivoCss, CSS_ORIGINAL);
+  fs.writeFileSync(arquivoHtml, HTML_ORIGINAL);
   envelhecerCss(60 * 60 * 1000);
 };
+const lerHtml = (arq = arquivoHtml) => fs.readFileSync(arq, 'utf8');
+const fpDo = (html) => (html.match(/workbench\.desktop\.main\.css\?fp=(\d+)"/) || [])[1];
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const config = () => JSON.parse(fs.readFileSync(path.join(pastaDados, 'fundo.config.json'), 'utf8'));
 const salvarConfig = (c) => fs.writeFileSync(path.join(pastaDados, 'fundo.config.json'), JSON.stringify(c));
 
@@ -194,6 +204,71 @@ teste('comandos Aplicar e Remover continuam perguntando antes de recarregar', as
   assert.ok(lerCss().includes('/* FUNDO-PERSONAGEM:INICIO */'));
   assert.strictEqual(r.infos[1], 'Fundo atualizado. Recarregue a janela para ver a mudança.');
   assert.strictEqual(recarregou(r), 0, 'o usuário não clicou em "Recarregar janela"');
+});
+
+teste('aplicar troca o endereço do CSS no workbench.html, para a recarga não usar o CSS do cache', async () => {
+  atualizarVsCode();
+  const r = await abrirJanela(novaMemoria());
+  assert.deepStrictEqual(r.erros, []);
+  const fp1 = fpDo(lerHtml());
+  assert.ok(fp1, 'o link do CSS deve ganhar ?fp=');
+  assert.strictEqual(lerHtml().replace(/\?fp=\d+/, ''), HTML_ORIGINAL, 'o resto do HTML não muda');
+  assert.strictEqual(fs.readFileSync(`${arquivoHtml}.fundo-backup-1.99.0`, 'utf8'), HTML_ORIGINAL, 'backup do HTML original');
+  assert.strictEqual(recarregou(r), 1);
+
+  await esperar(5);
+  await r.comandos['fundoPersonagem.aplicar']();
+  const fp2 = fpDo(lerHtml());
+  assert.ok(fp2 && fp2 !== fp1, 'cada aplicação usa um endereço novo');
+  assert.strictEqual((lerHtml().match(/\?fp=/g) || []).length, 1, 'nunca acumula ?fp=');
+});
+
+teste('Remover fundo também troca o endereço (senão o fundo continuaria até fechar o VS Code)', async () => {
+  atualizarVsCode();
+  const r = await abrirJanela(novaMemoria());
+  const fp1 = fpDo(lerHtml());
+  await esperar(5);
+  await r.comandos['fundoPersonagem.remover']();
+  assert.strictEqual(lerCss(), CSS_ORIGINAL);
+  const fp2 = fpDo(lerHtml());
+  assert.ok(fp2 && fp2 !== fp1);
+  salvarConfig({ ...config(), ativo: true });
+});
+
+teste('VS Code antigo (workbench.html em electron-sandbox) também funciona', async () => {
+  atualizarVsCode();
+  const antigo = htmlEm('electron-sandbox');
+  fs.mkdirSync(path.dirname(antigo), { recursive: true });
+  fs.renameSync(arquivoHtml, antigo);
+  try {
+    const r = await abrirJanela(novaMemoria());
+    assert.deepStrictEqual(r.erros, []);
+    assert.deepStrictEqual(r.avisos, []);
+    assert.ok(fpDo(lerHtml(antigo)));
+  } finally {
+    fs.rmSync(path.join(appRoot, 'out', 'vs', 'code', 'electron-sandbox'), { recursive: true, force: true });
+  }
+});
+
+teste('sem workbench.html: aplica o CSS mesmo assim e avisa', async () => {
+  atualizarVsCode();
+  fs.rmSync(arquivoHtml);
+  const r = await abrirJanela(novaMemoria());
+  assert.deepStrictEqual(r.erros, []);
+  assert.ok(lerCss().includes('/* FUNDO-PERSONAGEM:INICIO */'));
+  assert.strictEqual(r.avisos.length, 1);
+  assert.ok(/workbench\.html/.test(r.avisos[0]) && /fechar e abrir/.test(r.avisos[0]));
+  assert.strictEqual(recarregou(r), 1);
+});
+
+teste('workbench.html com formato desconhecido: não mexe nele e avisa', async () => {
+  atualizarVsCode();
+  const estranho = '<html><head><link rel="stylesheet" href="outro.css"></head></html>';
+  fs.writeFileSync(arquivoHtml, estranho);
+  const r = await abrirJanela(novaMemoria());
+  assert.deepStrictEqual(r.erros, []);
+  assert.strictEqual(lerHtml(), estranho);
+  assert.ok(/mudou de formato/.test(r.avisos[0]));
 });
 
 (async () => {

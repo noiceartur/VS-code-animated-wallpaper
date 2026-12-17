@@ -119,6 +119,11 @@ o fundo aparecer já na primeira abertura depois de uma atualização, com uma p
 janela (`workspaceState`) impede que ela recarregue em loop. Isso também vale para várias janelas restauradas ao mesmo
 tempo.
 
+Só recarregar não basta: o VS Code instalado não manda `Cache-Control: no-store` para os arquivos da interface, então o
+*Reload Window* reaproveita o CSS do cache. Por isso, toda vez que grava o CSS, a extensão também troca o link do CSS em
+`out/vs/code/electron-browser/workbench/workbench.html` para `workbench.desktop.main.css?fp=<timestamp>` (com backup do
+HTML original). Um endereço novo não pode vir do cache, então a recarga lê o CSS novo.
+
 ## Comandos
 
 | Comando (Ctrl+Shift+P)                     | O que faz                                                |

@@ -198,6 +198,15 @@ function gerarBloco(cfgBruto, camadas, proporcao) {
   return partes.join('\n');
 }
 
+// O VS Code instalado não manda "Cache-Control: no-store" para os arquivos da interface, então "Recarregar janela"
+// reaproveita o CSS antigo da memória. Trocar o endereço do CSS no workbench.html (…main.css?fp=<n>) obriga a janela
+// a ler o arquivo de novo. n = null tira o "?fp=" (volta ao original). Devolve null se o link não for encontrado.
+const LINK_CSS = /(workbench\.desktop\.main\.css)(\?fp=\d+)?(["'])/;
+function marcarVersaoCss(html, n) {
+  if (typeof html !== 'string' || !LINK_CSS.test(html)) return null;
+  return html.replace(LINK_CSS, (_, arq, _fp, aspas) => arq + (n === null || n === undefined ? '' : `?fp=${n}`) + aspas);
+}
+
 function temBloco(css) {
   return css.includes(INI) && css.includes(FIM);
 }
@@ -213,4 +222,4 @@ function removerBloco(css) {
   return css;
 }
 
-module.exports = { INI, FIM, PADRAO, mesclar, erroMetaPoses, linhaDoTempo, gerarBloco, temBloco, removerBloco };
+module.exports = { INI, FIM, PADRAO, mesclar, erroMetaPoses, linhaDoTempo, gerarBloco, temBloco, removerBloco, marcarVersaoCss };
